@@ -13,7 +13,7 @@ fi
 LOW_MEM="${LOW_MEM:-0}"
 
 echo "=== Téléchargement des images Docker de la stack Orion ==="
-docker compose "$REPO_ROOT/compose/docker-compose.yml" pull 
+docker compose pull "$REPO_ROOT/compose/docker-compose.yml" 
 
 if [ "$LOW_MEM" = "1" ]; then
   echo "Mode LOW_MEM=1 : téléchargement des modèles Ollama ignoré."
