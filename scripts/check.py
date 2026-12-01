@@ -161,7 +161,7 @@ def check_docker_engine() -> tuple[bool, float, str]:
 
     try:
         out = subprocess.check_output(
-            ["docker", "info", "--format", "{{.MemTotal}}|{{.OperatingSystem}}|{{.Name}}"],
+            ["docker", "info", "--format", "{{.memTotal}}|{{.distribution.distribution}}|{{.hostname}}"],
             stderr=subprocess.STDOUT,
             text=True,
             timeout=10,
