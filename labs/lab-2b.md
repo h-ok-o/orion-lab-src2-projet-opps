@@ -6,7 +6,7 @@
 - **Checkpoint évalué** : Checkpoint 2 (`make check-lab2b PIN=<code écrit au tableau> ETU=<votre_numero_etudiant>`)
 - **Dépôt de travail** : votre dépôt de trinôme, créé une seule fois à la séance 1 (README, §1 : `git clone https://github.com/jassouline/orion-lab.git`, puis `upstream` et `origin`). `make start-lab2b` remet l'état d'exécution à zéro sans toucher à vos fichiers.
 
-> **Ce qui est noté** : le checkpoint 2 compte pour 7,5 % de la note, au niveau du trinôme, validé ou non. Il vérifie votre pipeline Alloy du lab 2a (4 points) et l'alerte de fraîcheur que vous écrivez ici (étape 2), qui doit s'être déclenchée pendant l'incident (étape 4). La preuve de validation est un jeton chiffré que vous poussez dans votre dépôt (voir « Vérifier votre réussite »). Validé en séance ou chez vous avant le début de la journée de cours suivante, il compte entièrement.
+> **Ce qui est noté** : le checkpoint 2 est l'un des quatre checkpoints, qui comptent ensemble pour 17,5 % de la note (25 % du dépôt), au niveau du trinôme, validé ou non. Il vérifie votre pipeline Alloy du lab 2a (4 points) et l'alerte de fraîcheur que vous écrivez ici (étape 2), qui doit s'être déclenchée pendant l'incident (étape 4). La preuve de validation est un jeton chiffré que vous poussez dans votre dépôt (voir « Vérifier votre réussite »). Validé en séance ou chez vous avant le début de la journée de cours suivante, il compte entièrement.
 
 ## Objectifs
 
@@ -27,7 +27,7 @@
 > git checkout upstream/main -- <chemin/du/fichier>
 > ```
 
-> **Questions** : chaque étape commence par des questions à préparer **avant** de manipuler. Notez vos réponses dans les notes de votre trinôme, puis vérifiez-les pendant l'étape (non relevées ; elles servent à l'oral et au débrief).
+> **Questions** : chaque étape commence par des questions à préparer **avant** de manipuler. Notez vos réponses dans les notes de votre trinôme, puis vérifiez-les pendant l'étape (non relevées ; elles servent au débrief).
 
 ## Étapes à réaliser
 

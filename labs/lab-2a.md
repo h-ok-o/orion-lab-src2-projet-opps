@@ -28,7 +28,7 @@
 
 ## Étapes à réaliser
 
-> Notez vos réponses aux questions 1.3, 1.4, 3.1 et 3.2 dans les notes de votre trinôme (non relevées ; elles servent à l'oral et au débrief).
+> Notez vos réponses aux questions 1.3, 1.4, 3.1 et 3.2 dans les notes de votre trinôme (non relevées ; elles servent au débrief).
 
 ### Étape 1 — Inspection des journaux bruts et du pipeline Alloy (10 min)
 

@@ -7,7 +7,7 @@
 - **Poste** : la machine de 16 Go du trinôme. `make rca` refuse de s'exécuter en mode `LOW_MEM=1`.
 - **Dépôt de travail** : votre dépôt de trinôme, créé une seule fois à la séance 1 (README, §1 : `git clone https://github.com/jassouline/orion-lab.git`, puis `upstream` et `origin`). `make start-lab4b` remet l'état d'exécution à zéro sans toucher à vos fichiers.
 
-> **Ce qui est noté** : le checkpoint 4 compte pour 7,5 % de la note, au niveau du trinôme, validé ou non. Il vérifie la règle prédictive fournie à l'étape 5 et votre rapport `exports/rca/rca.yaml`. La preuve de validation est un jeton chiffré que vous poussez dans votre dépôt.
+> **Ce qui est noté** : le checkpoint 4 est l'un des quatre checkpoints, qui comptent ensemble pour 17,5 % de la note (25 % du dépôt), au niveau du trinôme, validé ou non. Il vérifie la règle prédictive fournie à l'étape 5 et votre rapport `exports/rca/rca.yaml`. La preuve de validation est un jeton chiffré que vous poussez dans votre dépôt.
 
 ## Objectifs
 
