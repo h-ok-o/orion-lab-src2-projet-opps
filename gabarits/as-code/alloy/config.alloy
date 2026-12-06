@@ -1,0 +1,150 @@
+logging {
+  level  = "warn"
+  format = "logfmt"
+}
+
+// ============================================================================
+// 1. Découverte des conteneurs Docker et collecte des logs -> Loki
+// ============================================================================
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "compose_service"
+  }
+}
+
+loki.source.docker "containers" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.containers.output
+  forward_to = [loki.process.orion_logs.receiver]
+}
+
+loki.process "orion_logs" {
+  // # TODO(lab-2a): ajouter les étapes stage.replace pour masquer les données sensibles dans les logs
+
+  stage.replace {
+    expression = `"msg"\s*:\s*"([^"]*)"`
+    replace    = "[REDACTED]"
+  }
+  stage.replace {
+    expression = `"api_key"\s*:\s*"([^"]*)"`
+    replace    = "[REDACTED]"
+  }
+  stage.replace {
+    expression = `"user_email"\s*:\s*"([^"]*)"`
+    replace    = "[REDACTED]"
+  }
+
+  stage.json {
+    expressions = {
+      ts      = "ts",
+      service = "service",
+      msg     = "msg",
+      // # TODO(lab-2a): extraire les champs JSON nécessaires au tri et à la corrélation
+      trace_id = "trace_id",
+      span_id = "span_id",
+      version = "version",
+      team = "team",
+      level = "level",
+      // # Business
+      outcome = "outcome",
+      embed_model = "embed_model",
+      docs = "docs",
+      tokens_in = "tokens_in",
+      tokens_out = "tokens_out",
+      ttft_ms = "ttft_ms",
+      cycle_id = "cycle_id",
+      document = "document",
+      docs_processed = "docs_processed",
+      duration_ms = "duration_ms",
+      top_score = "top_score",
+      latency_ms = "latency_ms",
+    }
+  }
+
+  stage.labels {
+    values = {
+      service = "",
+      // # TODO(lab-2a): sélectionner les labels à faible cardinalité (budget <= 1 000 flux actifs)
+      team = "",
+      level = "",
+      version = "",
+      // # Business
+      outcome = "",
+      embed_model = "",
+    }
+  }
+
+  stage.structured_metadata {
+    values = {
+      // # TODO(lab-2a): attacher les champs à forte cardinalité (ex. trace_id) via stage.structured_metadata
+      ts = "",
+      trace_id = "",
+      span_id = "",
+      msg = "",
+      // # Business
+      docs = "",
+      tokens_in = "",
+      tokens_out = "",
+      ttft_ms = "",
+      cycle_id = "",
+      document = "",
+      docs_processed = "",
+      duration_ms = "",
+      top_score = "",
+      latency_ms = "",
+    }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+// ============================================================================
+// 2. Réception des traces OTLP -> Tempo
+// ============================================================================
+otelcol.receiver.otlp "default" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+  output {
+    traces = [otelcol.processor.batch.default.input]
+  }
+}
+
+otelcol.processor.batch "default" {
+  timeout         = "2s"
+  send_batch_size = 512
+  output {
+    traces = [otelcol.exporter.otlp.tempo.input]
+  }
+}
+
+otelcol.exporter.otlp "tempo" {
+  client {
+    endpoint = "tempo:4317"
+    tls {
+      insecure = true
+    }
+  }
+}

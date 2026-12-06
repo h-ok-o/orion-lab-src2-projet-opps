@@ -1,29 +1,28 @@
-# Exemple commenté de manifeste Kubernetes ServiceMonitor (Prometheus Operator)
-# Ce manifeste permet la découverte dynamique et la collecte des métriques d'un service
+# ServiceMonitor (Prometheus Operator) : découverte dynamique de la gateway LLM.
+# Hypothèses à vérifier sur le cluster cible : le Service de la gateway porte le label
+# app.kubernetes.io/name: orion-gateway et expose un port nommé http-metrics (8000 dans le lab Compose).
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
   name: orion-gateway-monitor
   namespace: orion
   labels:
-    release: prometheus-stack # Label sélectionné par l'instance Prometheus Operator
+    release: prometheus-stack
     app.kubernetes.io/part-of: orion
 spec:
-  # Sélection des pods cibles via les labels de leur Service Kubernetes
   selector:
     matchLabels:
-      app.kubernetes.io/name: orion-gateway
-  # Découverte des namespaces (ici limité au namespace orion)
+      app.kubernetes.io/name: orion-gateway     # sélection par labels du Service
   namespaceSelector:
     matchNames:
       - orion
-  # Configuration des cibles de collecte (endpoints)
   endpoints:
-    - port: http-metrics       # Nom du port défini dans le Service Kubernetes
-      path: /metrics           # Chemin d'exposition des métriques Prometheus
-      interval: 10s            # Intervalle de scraping
-      scrapeTimeout: 8s        # Délai maximal d'attente
+    - port: http-metrics
+      path: /metrics
+      interval: 10s                             # même fréquence de scrape que le lab (10 s)
+      scrapeTimeout: 8s
       metricRelabelings:
-        # Exemple de relabeling : suppression des labels à haute cardinalité avant stockage
+        # Supprime les labels à forte cardinalité avant stockage ; namespace et pod, eux, sont conservés
+        # pour isoler le pod fautif lors d'un incident.
         - action: labeldrop
           regex: "(pod_ip|instance)"

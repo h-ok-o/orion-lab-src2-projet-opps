@@ -1,5 +1,6 @@
-# Exemple commenté de tests unitaires PromQL pour promtool
-# Exécution : promtool test rules tests/test_rules.yml
+# Tests unitaires des règles Orion. Exécution : promtool test rules tests/test_rules.yml
+# (voir README.md, section 2). Valeurs d'entrée calculées à la main : à rejouer avec promtool
+# avant la remise, l'outil n'étant pas disponible dans l'environnement de rédaction.
 
 rule_files:
   - ../rules/recording-rules.yml
@@ -8,39 +9,85 @@ rule_files:
 evaluation_interval: 10s
 
 tests:
-  # Test 1 : Comportement nominal — aucun déclenchement d'alerte lorsque le taux d'erreurs est nul
+  # Test 1 : régime nominal, 5 req/s en 200 et aucune erreur : aucune alerte
   - interval: 10s
     input_series:
       - series: 'traefik_service_requests_total{service="rag@file", code="200"}'
-        values: '0+5x30' # 5 requêtes par seconde, 200 OK
+        values: '0+50x60'
       - series: 'traefik_service_requests_total{service="rag@file", code="500"}'
-        values: '0+0x30' # 0 erreur
+        values: '0+0x60'
     alert_rule_test:
-      - eval_time: 2m
-        alertname: OrionAvailabilityBurnRateRapid
-        exp_alerts: [] # Aucune alerte attendue en régime nominal
+      - eval_time: 5m
+        alertname: OrionSLODisponibiliteBurnRatePage
+        exp_alerts: []
 
-  # Test 2 : Déclenchement de l'alerte rapide en cas de dégradation massive (20 % d'erreurs 500)
+  # Test 2 : 20 % d'erreurs (4 req/s en 200, 1 req/s en 500) : le RATIO vaut 0,2 et l'alerte se déclenche.
+  # Test de non-régression : avec l'ancienne règle (« or » mal parenthésé), la valeur obtenue serait 1
+  # (le débit de 5xx en req/s) et non 0,2.
   - interval: 10s
     input_series:
       - series: 'traefik_service_requests_total{service="rag@file", code="200"}'
-        # 4 req/s en 200 (80 % du trafic)
-        values: '0 40 80 120 160 200 240 280 320 360 400 440 480 520 560 600 640 680 720 760 800'
+        values: '0+40x90'
       - series: 'traefik_service_requests_total{service="rag@file", code="500"}'
-        # 1 req/s en 500 (20 % d'erreurs, burn rate = 40 >> 14.4)
-        values: '0 10 20 30 40 50 60 70 80 90 100 110 120 130 140 150 160 170 180 190 200'
+        values: '0+10x90'
     promql_expr_test:
-      - eval_time: 1m
-        expr: job:traefik_requests_errors:ratio_rate40s
+      - expr: job:traefik_errors:ratio_rate40s
+        eval_time: 2m
         exp_samples:
-          - value: 0.20
+          - labels: 'job:traefik_errors:ratio_rate40s'
+            value: 0.2
+      - expr: job:traefik_errors:ratio_rate8m
+        eval_time: 5m
+        exp_samples:
+          - labels: 'job:traefik_errors:ratio_rate8m'
+            value: 0.2
     alert_rule_test:
       - eval_time: 2m
-        alertname: OrionAvailabilityBurnRateRapid
+        alertname: OrionSLODisponibiliteBurnRatePage
         exp_alerts:
           - exp_labels:
               severity: page
-              service: rag
+              slo: availability
+              service: orion-rag
             exp_annotations:
-              summary: "Consommation critique du budget d'erreurs d'Orion (burn rate > 14.4)"
-              description: "Plus de 7.2 % des requêtes échouent sur les fenêtres de 8m et 40s simultanément."
+              summary: "Consommation rapide du budget d'erreur de disponibilité d'Orion (burn rate > 14,4x)"
+              description: "Le taux d'erreur 5xx hors 429 dépasse le seuil de burn rate rapide sur 8 min et 40 s."
+
+  # Test 3 : 100 % d'erreurs mais seulement 0,1 req/s (4 requêtes sur 40 s, sous la garde de 10) : pas de page
+  - interval: 10s
+    input_series:
+      - series: 'traefik_service_requests_total{service="rag@file", code="500"}'
+        values: '0+1x90'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: OrionSLODisponibiliteBurnRatePage
+        exp_alerts: []
+
+  # Test 4 : worker à jour (la valeur suit l'horloge) : aucune alerte
+  - interval: 10s
+    input_series:
+      - series: 'worker_last_success_timestamp_seconds'
+        values: '0+10x60'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: OrionWorkerFraicheurIndexationTicket
+        exp_alerts: []
+
+  # Test 5 : worker bloqué depuis t=0 : en attente (pending) à 3 min, tirée à 5 min (for: 2m)
+  - interval: 10s
+    input_series:
+      - series: 'worker_last_success_timestamp_seconds'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: OrionWorkerFraicheurIndexationTicket
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: OrionWorkerFraicheurIndexationTicket
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+              service: orion-worker
+            exp_annotations:
+              summary: "L'indexation documentaire du worker ne progresse plus"
+              description: "Aucun cycle d'indexation réussi depuis plus de 120 s (le worker tourne chaque minute)."

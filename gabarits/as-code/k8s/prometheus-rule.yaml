@@ -1,31 +1,53 @@
-# Exemple commenté de manifeste Kubernetes PrometheusRule (Prometheus Operator)
-# Ce manifeste injecte dynamiquement des règles d'enregistrement et d'alerte dans Prometheus
+# PrometheusRule (Prometheus Operator) : transposition de l'alerte de burn rate du Game Day.
+# Le contrôleur injecte ces règles dans Prometheus sans redémarrage ni édition de rules.yml.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
   name: orion-slo-rules
   namespace: orion
   labels:
-    release: prometheus-stack # Label sélectionné par l'instance Prometheus Operator
+    release: prometheus-stack   # label sélectionné par l'instance Prometheus (ruleSelector)
     role: alert-rules
 spec:
   groups:
+    # SLI : ratio d'erreurs corrigé (numérateur parenthésé, dénominateur protégé)
+    - name: orion_k8s_availability_sli
+      interval: 10s
+      rules:
+        - record: job:traefik_errors:ratio_rate8m
+          expr: |
+            (sum(rate(traefik_service_requests_total{service="rag@file", code=~"5.."}[8m])) or vector(0))
+            / clamp_min(sum(rate(traefik_service_requests_total{service="rag@file", code!="429"}[8m])), 1e-9)
+        - record: job:traefik_errors:ratio_rate40s
+          expr: |
+            (sum(rate(traefik_service_requests_total{service="rag@file", code=~"5.."}[40s])) or vector(0))
+            / clamp_min(sum(rate(traefik_service_requests_total{service="rag@file", code!="429"}[40s])), 1e-9)
     - name: orion_k8s_availability_slo
       interval: 10s
       rules:
-        # Règle d'alerte déclarée sous forme de ressource personnalisée (CRD) Kubernetes
-        - alert: OrionK8sServiceAvailabilityBurnRateRapid
+        - alert: OrionSLODisponibiliteBurnRatePage
           expr: >-
-            job:traefik_requests_errors:ratio_rate8m > (14.4 * 0.005)
+            job:traefik_errors:ratio_rate8m > (14.4 * 0.005)
             and
-            job:traefik_requests_errors:ratio_rate40s > (14.4 * 0.005)
+            job:traefik_errors:ratio_rate40s > (14.4 * 0.005)
             and
-            sum(increase(traefik_service_requests_total{service="rag@file"}[40s])) >= 10
+            sum(increase(traefik_service_requests_total{service="rag@file", code!="429"}[40s])) >= 10
           keep_firing_for: 2m
           labels:
             severity: page
-            team: sre-orion
+            slo: availability
+            service: orion-rag
           annotations:
-            summary: "Consommation critique du budget d'erreurs (burn rate > 14.4)"
-            description: "Le ratio d'erreurs dépasse 7.2 % sur 8m et 40s sur le service {{ $labels.service }}."
-            runbook_url: "https://wiki.nordel.internal/sre/runbooks/orion-5xx"
+            summary: "Consommation rapide du budget d'erreur de disponibilité d'Orion (burn rate > 14,4x)"
+            description: "Plus de 7,2 % des requêtes échouent sur les fenêtres de 8 min et de 40 s."
+            runbook_url: "https://wiki.nordel.internal/sre/runbooks/orion-5xx"   # à créer (action P1 du post-mortem)
+        # Fraîcheur du worker : en Kubernetes, un Deployment worker redémarré par la liveness probe
+        # remettrait cet âge à zéro sans intervention humaine.
+        - alert: OrionWorkerFraicheurIndexationTicket
+          expr: (time() - worker_last_success_timestamp_seconds) > 120
+          for: 2m
+          labels:
+            severity: ticket
+            service: orion-worker
+          annotations:
+            summary: "L'indexation documentaire du worker ne progresse plus"

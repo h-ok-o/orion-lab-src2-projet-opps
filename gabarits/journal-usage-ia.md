@@ -1,16 +1,17 @@
 # Journal d'Usage des Assistants IA — Livrable Projet (1 Page)
 
-*Ce document consigne et analyse avec esprit critique l'usage des assistants IA au cours des labs et du Game Day. Déclarer un usage n'entraîne aucune pénalité : c'est la rigueur de l'évaluation critique qui est notée.*
+*Ce document consigne et analyse avec esprit critique l'usage des assistants IA au cours des labs et du Game Day.*
 
 ---
 
 ## 1. Assistants utilisés et périmètre d'usage
 
-| Outil / Modèle | Interface | Périmètre (Labs 1 à 4, Game Day, Rédaction) | Rôle confié |
+| Outil / Modèle | Interface | Périmètre | Rôle confié |
 |---|---|---|---|
-| `[Ex. ChatGPT (GPT-4o)]` | Navigateur web | Game Day & Rédaction post-mortem | Relecture de formulations, aide sur syntaxe LogQL |
-| `[Ex. Claude 3.5 Sonnet]` | Navigateur web | Labs 1b et 3 | Explication des concepts OpenTelemetry GenAI |
-| `[Orion RCA (qwen3:1.7b)]` | CLI local (`make rca`) | Lab 4b & Game Day (incident en direct) | Génération d'hypothèses de cause racine assistée |
+| Claude (Sonnet 5.5) | Application Claude (agent avec shell) | **Après** le Game Day : co-rédaction du post-mortem, du dossier `as-code/`, de ce journal | Lecture de l'archive d'export, des captures et du dépôt ; correction des règles PromQL ; tests promtool |
+| `[Orion RCA (qwen3:1.7b)]` | CLI local (`make rca`) | Game Day (incident en direct) | usage uniquement pendant les labs |
+
+L'assistant Claude n'a pas servi pendant l'incident : il n'a vu que l'archive d'export, sept captures et le dépôt.
 
 ---
 
@@ -18,32 +19,30 @@
 
 | Contexte / Question posée | Apport réel de l'assistant | Erreur, hallucination ou limite constatée | Méthode de vérification humaine |
 |---|---|---|---|
-| *Aide sur syntaxe PromQL (Lab 1b)* | A proposé une structure pour `histogram_quantile` | A omis le label `le` dans l'agrégation `sum by (le)` | Validation par `promtool check rules` et doc officielle |
-| *Compréhension alerte Game Day* | A synthétisé le rôle du code HTTP retourné | A supposé une défaillance externe alors qu'il s'agissait d'un composant interne | Vérification sur les métriques du service |
-| *Masquage d'expressions Alloy (Lab 2a)* | A fourni une regex pour les adresses courriel | A oublié d'échapper certains caractères spéciaux | Test unitaire sur flux de logs dans Grafana Loki |
+| Taux d'erreurs de l'incident | A d'abord chiffré 100 % d'erreurs depuis une série qui n'existe pas dans le dépôt, puis 55 % depuis le ratio Traefik | Les deux chiffres étaient faux (la série citée n'existait pas) : la règle `A or vector(0) / B` renvoie un débit (req/s) et non un ratio, car `/` est prioritaire sur `or` | Question du groupe sur l'origine de la métrique, relecture de la règle, test promtool de non-régression |
+| Preuve des logs d'erreur | A écrit qu'aucun log `ERROR` n'existait | Il ne regardait que l'export, tronqué ; la capture Loki montre 182 erreurs | Le groupe a fourni la capture, vérifiée ligne à ligne |
+| Déclaration de la cause racine | A d'abord parlé de quatre déclarations | Faux : une déclaration à 17:18:26, des doublons à 17:18:31, une version avec LogQL à 17:19:25 | Relecture de `timeline.md` |
+| Masquage Alloy | A repris la configuration du diff | `stage.replace` masque tout le champ `msg` : les messages d'erreur disparaissent des logs | Capture Loki (`msg=[REDACTED]`) ; action P1 au post-mortem |
 
 ---
 
 ## 3. Analyse critique de l'outil de diagnostic local (`make rca`) au Game Day
 
-*Évaluez objectivement les performances du modèle local compact (`qwen3:1.7b`) sur votre incident en direct.*
-
-- **Hypothèses générées par le modèle local** :
-  - *Hypothèse 1 (Rang 1)* : `[Composant, cause énoncée et niveau de confiance (high/medium/low)]`
-  - *Hypothèse 2 (Rang 2)* : `[Composant, cause énoncée et niveau de confiance (high/medium/low)]`
-- **Pertinence et exactitude** : `[L'une des hypothèses ciblait-elle la vraie cause racine ? Le composant identifié était-il exact ?]`
-- **Qualité des requêtes de preuve suggérées** : `[La requête (PromQL/LogQL/TraceQL) issue du catalogue apportait-elle la preuve du problème ?]`
-- **Observations sur les ressources et le temps de réponse** : `[Temps d'exécution de make rca mesuré en secondes, comportement du bail de suspension du routage]`
+- **Hypothèses générées par le modèle local** : `[Rang 1 : composant, cause, confiance]` ; `[Rang 2 : composant, cause, confiance]` — *non renseignées : les sorties de `make rca` ne figurent pas dans l'archive fournie.*
+- **Pertinence et exactitude** : `[À comparer avec la cause déclarée : lien gateway – backends]`
+- **Qualité des requêtes de preuve suggérées** : `[La requête du catalogue donnait-elle la preuve ?]`
+- **Ressources et temps de réponse** : `[Durée de make rca en secondes, bail de suspension du routage]`
 
 ---
 
 ## 4. Bilan réflexif : forces et limites de l'IA en exploitation SRE
 
-*Synthèse en 5 à 10 lignes : ce que les assistants accélèrent efficacement face à ce qui exige obligatoirement une expertise humaine outillée.*
-
 ```text
-[Rédigez ici votre synthèse réflexive : l'assistant excelle dans la suggestion syntaxique ou l'explication
-de concepts documentés, mais échoue sur le raisonnement causal en environnement complexe sans données
-de télémétrie fraîches. En SRE, l'IA ne remplace pas l'enquête outillée : elle formule des hypothèses
-qui doivent être impérativement prouvées par des requêtes métriques, logs ou traces horodatées.]
+L'assistant a accéléré la lecture de gros volumes (export, dépôt, diff) et la rédaction structurée.
+Il a aussi produit deux chiffres d'impact faux, tous deux plausibles, et n'a trouvé l'erreur que
+parce qu'un membre du groupe a demandé d'où venait la métrique. Un chiffre d'incident doit être
+recalculé par une requête rejouée sur la période, pas lu dans un panneau. Un export partiel
+ne permet pas de conclure à une absence : il faut le dire, ou chercher la preuve ailleurs
+(ici, la capture Loki). L'IA formule des hypothèses ; l'enquête outillée et les tests
+(promtool) les confirment ou les réfutent. Le mécanisme exact de la panne reste non prouvé.
 ```

@@ -23,5 +23,8 @@ def retrieval_span(team: str, top_k: int) -> Iterator[Any]:
     # trace.get_tracer("orion.rag.metier").start_as_current_span("rag.retrieval"),
     # poser les attributs GenAI (gen_ai.operation.name, gen_ai.provider.name,
     # gen_ai.request.model) et céder le span avec `yield span`, dans le bloc `with`.
-    _ = (trace, team, top_k)
-    yield None
+    with trace.get_tracer("orion.rag.metier").start_as_current_span("rag.retrieval") as span:
++        span.set_attribute("gen_ai.operation.name", "retrieval")
++        span.set_attribute("gen_ai.provider.name", "orion")
++        span.set_attribute("gen_ai.request.model", "nomic-embed-text:v1.5")
++        yield span

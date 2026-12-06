@@ -1,21 +1,118 @@
-# Règles d'alerte (Alerting Rules) — Alerte de burn rate multi-fenêtres
+# Règles d'alerte de la plateforme Orion (SLO disponibilité, latence, qualité, quotas, trafic, fraîcheur, capacité)
+# Source : config/prometheus/rules.yml (groupe orion_slo_alerts) après intégration du diff du Game Day.
 groups:
-  - name: orion_burn_rate_alerts
+  - name: orion_slo_alerts
     interval: 10s
     rules:
-      # Alerte de burn rate rapide (page) : facteur 14.4 sur fenêtre longue 8m et courte 40s
-      # Consomme 2 % du budget mensuel en 1 heure en production (ici fenêtres compressées)
-      - alert: OrionAvailabilityBurnRateRapid
-        expr: >-
-          job:traefik_requests_errors:ratio_rate8m > (14.4 * 0.005)
+      # Burn rate multi-fenêtres : facteur 14.4 sur un budget de 0.005 (SLO 99,5 %),
+      # fenêtres compressées 8 min / 40 s, garde de volume >= 10 requêtes hors 429 sur 40 s,
+      # keep_firing_for: 2m, volontairement sans clause for: (détection la plus rapide possible).
+      - alert: OrionSLODisponibiliteBurnRatePage
+        expr: |
+          job:traefik_errors:ratio_rate8m > (14.4 * 0.005)
           and
-          job:traefik_requests_errors:ratio_rate40s > (14.4 * 0.005)
+          job:traefik_errors:ratio_rate40s > (14.4 * 0.005)
           and
-          sum(increase(traefik_service_requests_total{service="rag@file"}[40s])) >= 10
-        keep_firing_for: 2m
+          sum(increase(traefik_service_requests_total{service="rag@file", code!="429"}[40s])) >= 10
         labels:
           severity: page
-          service: rag
+          slo: availability
+          service: orion-rag
+        keep_firing_for: 2m
         annotations:
-          summary: "Consommation critique du budget d'erreurs d'Orion (burn rate > 14.4)"
-          description: "Plus de 7.2 % des requêtes échouent sur les fenêtres de 8m et 40s simultanément."
+          summary: "Consommation rapide du budget d'erreur de disponibilité d'Orion (burn rate > 14,4x)"
+          description: "Le taux d'erreur 5xx hors 429 dépasse le seuil de burn rate rapide sur 8 min et 40 s."
+
+      - alert: OrionSLOLatencePage
+        expr: |
+          (
+            histogram_quantile(0.95, sum by (le, backend) (rate(gateway_request_duration_seconds_bucket{backend="ollama"}[5m]))) > 12
+            and
+            sum by (backend) (increase(gateway_request_duration_seconds_count{backend="ollama"}[5m])) >= 5
+          )
+          or
+          (
+            histogram_quantile(0.95, sum by (le, backend) (rate(gateway_request_duration_seconds_bucket{backend="simule"}[5m]))) > 2.5
+            and
+            sum by (backend) (increase(gateway_request_duration_seconds_count{backend="simule"}[5m])) >= 20
+          )
+        for: 2m
+        labels:
+          severity: page
+          slo: latency
+          service: orion-gateway
+        annotations:
+          summary: "Dépassement du SLO de latence p95 sur le backend {{ $labels.backend }}"
+          description: "La latence p95 sur 5 min dépasse le seuil du SLO (12 s pour ollama, 2,5 s pour simule)."
+
+      - alert: OrionSLOQualiteTicket
+        expr: |
+          (
+            sum(rate(quality_reference_checks_total{result="bad"}[15m]))
+            /
+            sum(rate(quality_reference_checks_total[15m]))
+          ) > 0.10
+          and
+          sum(increase(quality_reference_checks_total[15m])) >= 5
+        for: 2m
+        labels:
+          severity: ticket
+          slo: quality
+          service: orion-rag
+        annotations:
+          summary: "Dégradation du SLO de qualité sur les questions de référence (< 90 %)"
+          description: "Plus de 10 % des contrôles synthétiques de référence ont échoué sur les 15 dernières minutes."
+
+      - alert: OrionQuotaEquipeRejetsTicket
+        expr: sum by (team) (increase(gateway_quota_rejections_total[5m])) >= 10
+        for: 1m
+        labels:
+          severity: ticket
+          service: orion-gateway
+        annotations:
+          summary: "Rejets de quota (HTTP 429) pour l'équipe {{ $labels.team }}"
+          description: "Au moins 10 requêtes de l'équipe {{ $labels.team }} ont été rejetées pour dépassement de quota sur 5 min."
+
+      - alert: OrionAbsenceDeTraficPage
+        expr: |
+          absent(traefik_service_requests_total{service="rag@file"})
+          or
+          sum(rate(traefik_service_requests_total{service="rag@file"}[5m])) == 0
+          or
+          probe_success{job="blackbox"} == 0
+        for: 2m
+        labels:
+          severity: page
+          service: orion-rag
+        annotations:
+          summary: "Absence de trafic ou échec de la sonde HTTPS sur Traefik"
+          description: "Aucune requête n'est observée sur le service rag@file depuis 5 min ou la sonde blackbox HTTPS échoue."
+
+      # Fraîcheur de l'indexation : le worker tourne chaque minute (âge maximal normal : environ 70 s).
+      # Seuil = environ le double (120 s) ; for: 2m confirme qu'au moins deux cycles ont échoué.
+      - alert: OrionWorkerFraicheurIndexationTicket
+        expr: (time() - worker_last_success_timestamp_seconds) > 120
+        for: 2m
+        labels:
+          severity: ticket
+          service: orion-worker
+        annotations:
+          summary: "L'indexation documentaire du worker ne progresse plus"
+          description: "Aucun cycle d'indexation réussi depuis plus de 120 s (le worker tourne chaque minute)."
+
+      - alert: OrionAuditDatabaseSaturationPredite
+        expr: |
+          predict_linear(pg_database_size_bytes{datname="orion_audit"}[10m], 4 * 3600) > 50e6
+          and
+          pg_database_size_bytes{datname="orion_audit"} < 50e6
+        for: 2m
+        labels:
+          severity: ticket
+          service: postgres-db
+        annotations:
+          summary: "Saturation prévue de la base orion_audit dans moins de 4 h"
+          description: >-
+            D'après la tendance des 10 dernières minutes, la base orion_audit
+            ({{ $labels.instance }}) devrait dépasser sa capacité déclarée de 50 Mo
+            dans les 4 prochaines heures. Taille projetée : {{ $value | humanize1024 }}o.
+            La taille actuelle est encore sous le seuil : il faut intervenir avant la panne.

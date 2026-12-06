@@ -1,18 +1,46 @@
-# Règles d'enregistrement (Recording Rules) — Exemple pour la plateforme Orion
+# Règles d'enregistrement (SLI) de la plateforme Orion
+# Source : config/prometheus/rules.yml (groupe orion_slo_recording), version corrigée.
+#
+# CORRECTION par rapport à la version du Game Day :
+#   expr: sum(rate(5xx[8m])) or vector(0) / sum(rate(non429[8m]))
+# En PromQL, « / » est prioritaire sur « or » : l'expression se lisait donc
+#   sum(rate(5xx[8m])) or (vector(0) / sum(rate(non429[8m])))
+# et renvoyait le DÉBIT de 5xx (req/s) au lieu du RATIO. Pendant l'incident, la série
+# valait ~0,56 (req/s) et non ~0,56 (56 %). Le numérateur est maintenant parenthésé et
+# le dénominateur protégé par clamp_min (trafic nul).
 groups:
-  - name: orion_availability_slo
+  - name: orion_slo_recording
     interval: 10s
     rules:
-      # Ratio d'erreurs 5xx sur fenêtre courte (40s) mesuré à l'entrée Traefik
-      - record: job:traefik_requests_errors:ratio_rate40s
-        expr: >-
-          sum(rate(traefik_service_requests_total{service="rag@file", code=~"5.."}[40s]))
-          /
-          clamp_min(sum(rate(traefik_service_requests_total{service="rag@file"}[40s])), 1e-9)
+      - record: job:traefik_requests:rate5m
+        expr: sum(rate(traefik_service_requests_total{service="rag@file", code!="429"}[5m]))
 
-      # Ratio d'erreurs 5xx sur fenêtre longue (8m) mesuré à l'entrée Traefik
-      - record: job:traefik_requests_errors:ratio_rate8m
-        expr: >-
-          sum(rate(traefik_service_requests_total{service="rag@file", code=~"5.."}[8m]))
+      # Ratio d'erreurs 5xx (hors 429) à l'entrée Traefik, fenêtre longue 8 min
+      - record: job:traefik_errors:ratio_rate8m
+        expr: |
+          (sum(rate(traefik_service_requests_total{service="rag@file", code=~"5.."}[8m])) or vector(0))
           /
-          clamp_min(sum(rate(traefik_service_requests_total{service="rag@file"}[8m])), 1e-9)
+          clamp_min(sum(rate(traefik_service_requests_total{service="rag@file", code!="429"}[8m])), 1e-9)
+
+      # Ratio d'erreurs 5xx (hors 429) à l'entrée Traefik, fenêtre courte 40 s
+      - record: job:traefik_errors:ratio_rate40s
+        expr: |
+          (sum(rate(traefik_service_requests_total{service="rag@file", code=~"5.."}[40s])) or vector(0))
+          /
+          clamp_min(sum(rate(traefik_service_requests_total{service="rag@file", code!="429"}[40s])), 1e-9)
+
+      # Latence p95 de la gateway (le est conservé dans l'agrégation, sinon le quantile est faux)
+      - record: job:orion_gateway_latency_p95:5m
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(gateway_request_duration_seconds_bucket[5m])))
+
+      - record: backend:orion_gateway_latency_p95:5m
+        expr: |
+          histogram_quantile(0.95, sum by (le, backend) (rate(gateway_request_duration_seconds_bucket[5m])))
+
+      # SLI de qualité : part des contrôles synthétiques de référence conformes (15 min)
+      - record: job:orion_quality_good_ratio:rate15m
+        expr: |
+          sum(rate(quality_reference_checks_total{result="good"}[15m]))
+          /
+          clamp_min(sum(rate(quality_reference_checks_total[15m])), 1e-9)
