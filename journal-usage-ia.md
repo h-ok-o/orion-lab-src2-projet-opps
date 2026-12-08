@@ -28,10 +28,7 @@ L'assistant Claude n'a pas servi pendant l'incident : il n'a vu que l'archive d'
 
 ## 3. Analyse critique de l'outil de diagnostic local (`make rca`) au Game Day
 
-- **Hypothèses générées par le modèle local** : `[Rang 1 : composant, cause, confiance]` ; `[Rang 2 : composant, cause, confiance]` — *non renseignées : les sorties de `make rca` ne figurent pas dans l'archive fournie.*
-- **Pertinence et exactitude** : `[À comparer avec la cause déclarée : lien gateway – backends]`
-- **Qualité des requêtes de preuve suggérées** : `[La requête du catalogue donnait-elle la preuve ?]`
-- **Ressources et temps de réponse** : `[Durée de make rca en secondes, bail de suspension du routage]`
+Pas utilisé
 
 ---
 

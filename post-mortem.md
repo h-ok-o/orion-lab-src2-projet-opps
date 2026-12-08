@@ -103,7 +103,7 @@ Délais clés : alerte 74 s après le début, déclaration 47 s après l'alerte,
   2026-12-03 18:05:52.217  ERROR  gateway
   ```
 
-![Logs ERROR de la gateway dans Loki](images/04-loki-gateway-error.png)
+![Logs ERROR de la gateway dans Loki](captures/04-loki-gateway-error.png)
 
 > **Rédacteur / Signature de la section** : miguel ferreira - Investigator - Validé par IC
 
@@ -159,20 +159,20 @@ La corrélation se ferait par les métadonnées Kubernetes (namespace, pod, cont
 
 Les captures Grafana et Loki sont en heure locale (UTC+1) : 18:00 y correspond à 17:00 UTC. L'interface Prometheus est en UTC.
 
-![Erreurs 5xx par équipe et backend](images/01-grafana-erreurs-5xx.png)
+![Erreurs 5xx par équipe et backend](captures/01-grafana-erreurs-5xx.png)
 *Capture n°1 : erreurs 5xx par équipe et backend (Grafana).*
 
-![Alertes Prometheus en FIRING](images/02-prometheus-alertes-firing.png)
+![Alertes Prometheus en FIRING](captures/02-prometheus-alertes-firing.png)
 *Capture n°2 : `OrionSLODisponibiliteBurnRatePage` et `OrionWorkerFraicheurIndexationTicket` en FIRING.*
 
-![Tableau RED de la gateway](images/03-grafana-red-gateway.png)
+![Tableau RED de la gateway](captures/03-grafana-red-gateway.png)
 *Capture n°3 : tableau RED de la gateway.*
 
-![Tableau des SLO](images/05-grafana-slo.png)
+![Tableau des SLO](captures/05-grafana-slo.png)
 *Capture n°5 : SLI de disponibilité, burn rate, latence, qualité.*
 
-![Fraîcheur du worker](images/06-prometheus-fraicheur-worker.png)
+![Fraîcheur du worker](captures/06-prometheus-fraicheur-worker.png)
 *Capture n°6 : `(time() - worker_last_success_timestamp_seconds) > 120`.*
 
-![Expression de l'alerte de burn rate](images/07-prometheus-expression-burn-rate.png)
+![Expression de l'alerte de burn rate](captures/07-prometheus-expression-burn-rate.png)
 *Capture n°7 : expression de l'alerte et valeur de `job:traefik_errors:ratio_rate8m` (une notification étrangère à l'exercice a été masquée).*
